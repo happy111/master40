@@ -1,0 +1,350 @@
+PSD Engine pilot: backend and requirements 
+•	Repository: pwsa0002310_novaos_psd on Bitbucket (project PWSA0002310) develop branch.  
+•	deployed pilot app: https://doc-extraction.dev.aws.novartis.net/psd/pilot/ 
+•	PRD: PRD: MVP -Stage 1 Scaling Existing I&A Agents as NovaOS-Native Engine Capabilities - NovaOS Transformation US - Confluence 
+1. What the pilot is 
+The PSD Engine (Product Strategy Decision Engine) turns the Formidable Strategy method into a connected, AI-assisted workflow. This pilot re-platforms two existing Copilot agents onto AWS Bedrock AgentCore, adds a Red Team reviewer, and runs them inside a shared strategy flow that several roles work on together: 
+•	Behavior Gap Agent: writes or refines observable behavior gaps (current vs desired behavior) from the Sources of growth. 
+•	BSci 5 Whys Agent: builds a multi-branch causal tree for one approved gap from primary market research (PMR), each branch ending in one of the 16 approved Novartis biases and heuristics. 
+•	Red Team Agent: reviews every draft of the two agents and flags weaknesses. Advisory only: it never blocks or decides. 
+The users work in Ankit's pilot UI (the wf1 frontend). Our backend serves it through an adapter. Every decision stays with people: drafts go to a gate or wait for an explicit release. 
+Scope of the pilot 
+The strategy flow: Sources of growth, Behavior gaps, 5 Whys, Branch and bias 	Later steps (insight statement, brutal truths, MoB, PFS, metrics): shown, not active 
+Ankit's UI (port 8090) on our backend 	Our own React UI in frontend/ (no longer used) 
+Agent state in DynamoDB, records in S3 	Observability (tracing, dashboards) and evals (golden sets, judges) 
+Document extraction through a stub (sample text; a PDF's own text) until cross account access is enabled 	The real Document Extraction gateway: needs cross-account access 
+
+
+PSD Engine pilot: backend and requirements 
+•	Repository: pwsa0002310_novaos_psd on Bitbucket (project PWSA0002310) develop branch.  
+•	deployed pilot app: https://doc-extraction.dev.aws.novartis.net/psd/pilot/ 
+•	PRD: PRD: MVP -Stage 1 Scaling Existing I&A Agents as NovaOS-Native Engine Capabilities - NovaOS Transformation US - Confluence 
+1. What the pilot is 
+The PSD Engine (Product Strategy Decision Engine) turns the Formidable Strategy method into a connected, AI-assisted workflow. This pilot re-platforms two existing Copilot agents onto AWS Bedrock AgentCore, adds a Red Team reviewer, and runs them inside a shared strategy flow that several roles work on together: 
+•	Behavior Gap Agent: writes or refines observable behavior gaps (current vs desired behavior) from the Sources of growth. 
+•	BSci 5 Whys Agent: builds a multi-branch causal tree for one approved gap from primary market research (PMR), each branch ending in one of the 16 approved Novartis biases and heuristics. 
+•	Red Team Agent: reviews every draft of the two agents and flags weaknesses. Advisory only: it never blocks or decides. 
+The users work in Ankit's pilot UI (the wf1 frontend). Our backend serves it through an adapter. Every decision stays with people: drafts go to a gate or wait for an explicit release. 
+Scope of the pilot 
+In scope 	Out of scope for now 
+Behavior Gap, 5 Whys and Red Team, on AgentCore Runtime 	Wave 2 agents Make-or-Break and Product Functional Strategy, the persona agent. Human Insights is being built separately by Imthiyas and is not in the pilot flow yet 
+The strategy flow: Sources of growth, Behavior gaps, 5 Whys, Branch and bias 	Later steps (insight statement, brutal truths, MoB, PFS, metrics): shown, not active 
+Ankit's UI (port 8090) on our backend 	Our own React UI in frontend/ (no longer used) 
+Agent state in DynamoDB, records in S3 	Observability (tracing, dashboards) and evals (golden sets, judges) 
+Document extraction through a stub (sample text; a PDF's own text) until cross account access is enabled 	The real Document Extraction gateway: needs cross-account access 
+ 
+ 
+Our Team 
+Who 	Role 	Owns 
+Sumanth 	Senior AI Engineer 	The Behaviour analysis agent and 5 why agent, prompts, guardrails in code, Red Team agent, AgentCore runtimes and images, session memory, model settings 
+Umesh 	Backend Engineer 	The Workflow API, the DynamoDB run state, the wf1 adapter and its contract, integrations (document extraction, Reference Library), SSO and roles 
+Imthiyas 	Senior AI Engineer 	The Human Insights agent (wave 2): turns a chosen 5 Whys branch into human insight statements (PRD HI-01: a 5 Whys branch in a structured format or free text) 
+Irfan 	DevOps 	CI/CD (the Jenkinsfile, test and build pipelines), CDK stacks, cross account connect and the dev, test and prod environments, agent image builds and runtime deployment in CI 
+UI/UX (to be named) 	UI/UX 	Ankit's pilot UI: our pilot.js/pilot.css overlays, the look of states (locks, warnings, running work), working with Ankit to move overlays into his UI 
+Built so far 
+•	The module layout: agent/, backend/, frontend/ and cdk/ as separate projects, each with its own dependencies and tests. 
+•	The three agents on AgentCore: arm64 images in one ECR repository, three runtimes in VPC mode, build and deploy scripts. 
+•	The workflow switch between local agents and AgentCore runtimes, with a runtime invoker that never runs an agent twice. 
+•	Streamed agent I/O: stage events from the agents, shown live in the UI. 
+•	Session memory for Behavior Gap and 5 Whys (S3, encrypted; AgentCore Memory as an option), Red Team kept stateless. 
+•	The Red Team agent: deterministic checks in code plus a critique, advisory only. 
+•	The agent run state in DynamoDB, built to the FDE-approved design: conditional transactions, locks, deadlines, reviews claimed on read. 
+•	Ankit's UI on our backend: the wf1 adapter and the pilot overlay (changes 1 to 52, D1 to D9), including the gate wording panel, the 5 Whys tree, Release the tree, run lists, the conversation, locks, warnings and sample data. 
+•	The tests: about 450 unit tests (agent and backend; DynamoDB through moto) and four end-to-end checks on AgentCore. 
+•	The documentation: the DynamoDB design notes, the UI contract, the change log and this document. 
+2. Requirements 
+Three sources, in this order of authority: 
+•	PRDs: the Stage 1 (MVP) PRD v0.4 and the PSD Engine PRD v0.4 (Ankit Verma, Tom Barry; Engine owner Stan Tsvirko). Key rule: the agents keep their proven rubrics and business logic; enhancements go to the backlog. 
+•	specs/spec.md (v0.7): the engineering spec and source of truth for the build: contracts, business rules, acceptance criteria. 
+•	specs/strategy-flow-spec.md: the product flow, roles, gates and its section 10 rules, which are non-negotiable. 
+2.1 Agent requirements (PRD) 
+ID 	Requirement 	Status 
+BG-01 	Challenges gap statements that are not observable behaviors, as today 	In the frozen instructions plus checks in code; proof by golden set later 
+BG-02 	Current behavior, desired behavior and gap as separate structured fields 	Done (schema-validated output) 
+FW-01 	Terminal causes map only to the approved bias and heuristic taxonomy 	Done (checked in code) 
+FW-02 	Multiple causal branches per analysis 	Done (3 to 5 branches, 2 to 5 levels, checked in code) 
+HI-01 	Human Insights accepts a 5 Whys branch in a structured format and as free text 	Imthiyas's agent; our 5 Whys output contract (contracts/) is the structured format 
+ 
+Wave 2 / next sprint 
+Not in the pilot and not started. Listed so the platform work keeps room for them. 
+ID 	Agent 	Requirement 	Backend impact 
+MOB-01 	Make-or-Break 	Scores every statement on all 10 rubric criteria with per-criterion results 	A new agent and step; per-criterion scores in its output contract 
+MOB-02 	Make-or-Break 	Contributors from different functions work on the same MoB set in a shared session (PLAT-14) 	Needs shared sessions (PLAT-14): today only the starter continues a conversation 
+PFS-01 	Product Functional Strategy 	One strategy per MoB, through draft, refine and finalize stages 	A new agent and step with three stages per MoB 
+(none yet) 	Persona agent 	Named in the PSD Engine PRD as a Stage 1 net-new agent, still in draft. No requirements defined yet (the PRD's functional requirements, FR-01 to FR-37, are to be checked) 	Unknown until it is defined; likely a new agent on the same AgentCore pattern. The other net-new agent, Red Team, is already built 
+ 
+2.2 Business rules (spec.md; never reworded without SME sign-off) 
+•	Behavior Gap, BG-1 to BG-9: observable actions only; no explanations ("because", "due to", "as a result of"); no solutions; one current and one desired behavior per gap; category before brand; readable without asking why; clarifying questions only about behavior; no re-prioritising Sources of growth; missing handoff fields are shown, not blocking. 
+•	5 Whys, FW-1 to FW-10: only uploaded evidence, quoted verbatim with locators; evidence hierarchy (transcripts, findings, analyst notes); 3 to 5 distinct first-level branches; depth 2 to 5; each level explains the one above; bias only at the terminal node, from the closed set; confidence H/M/L with its basis; Human Insights Playbook style; a request for a human insight statement gets the fixed refusal (FW-9); team hypotheses are tagged and never rated H without a PMR quote (FW-10). 
+•	Red Team, RT-1 to RT-5: advisory only; judges the statement, never the person; reads the draft, its sources and its released upstream input, never the conversation; deterministic checks in code; readiness is the share of checks passed. 
+2.3 Platform requirements (PRD) and where we stand 
+ID 	Need 	Status 
+PLAT-01 	Update or roll back each agent on its own 	Done: three runtimes, versioned endpoints 
+PLAT-10 	Session memory within a session 	Built (Strands session manager, S3, KMS); off on the runtimes until the next image build 
+PLAT-11 	Memory per user across sessions 	Not built 
+PLAT-12 	No memory leakage outside its scope 	Partly: scoped by prefix and session; Red Team gets none 
+PLAT-13 	Retention and deletion policy 	Not built; waits for a policy decision 
+PLAT-14 	Teammates join a session 	Partly: every member sees drafts and running work; only the starter continues a conversation 
+PLAT-05 	SSO and role-based access 	Demo users with server-assigned roles; SSO depends on DDIT 
+PLAT-06 	Guardrails, audit, RAI 	Write-once records and a decision log; Bedrock Guardrails not configured; RAI review pending 
+QV-01 	Instructions, rubrics, knowledge files frozen in source control 	Instructions frozen (prompt Part 1, sha256-checked); knowledge files not yet provided 
+PLAT-04 	User feedback captured and tied to the run (Should) 	Not built: Ankit's UI has ratings, the adapter doesn't wire them yet 
+QV-02 	Golden test set per agent (Behavior Gap 10 to 15 approved examples; 5 Whys curated set) 	Out of the pilot for now; needs the SME 
+QV-03 	Named users rate outputs 1 to 5 on five criteria, approve or reject 	Partly: gate approve or request changes; no 1-to-5 rating yet 
+PLAT-02 	Every run traced; dashboards for usage, latency, errors, cost per agent 	Out of the pilot for now (spans are placeholders) 
+PLAT-03 	Golden set re-evaluated on every prompt, rubric or model change 	Out of the pilot for now 
+ 
+2.4 Engine PRD targets that touch the backend 
+Target 	Status 
+100% traceability of key claims 	Met in the pilot: every gap cites a source, every why cites a verified quote or says it is a hypothesis or AI-inferred 
+Grounded accuracy of at least 95% 	Not measured: needs the golden set and evals 
+Fewer late decision reversals 	Data kept (write-once decision log, releases, stale steps); not reported as a metric 
+Product metrics for gate G3: structured output adherence, non-observable challenge rate, Behavior Gap to 5 Whys handoff rate, first-pass acceptance, session resumption 	Data kept (runs, decisions, releases, post-checks); not computed, as telemetry is out of the pilot for now 
+ 
+2.5 Dependencies (PRD section 7) 
+ID 	Dependency 	Owner 	Status for us 
+INT-01 	AgentCore runtime environment: dev, test, prod 	AI / Agent Platform (Manju, Ash) 	Dev: three runtimes in 301556368138. Test and prod: with Irfan's CDK 
+INT-02 	Memory service 	AI / Agent Platform 	S3 session memory built; AgentCore Memory supported as an option 
+INT-03 	Observability stack 	AI / Agent Platform 	Not used yet (out of the pilot) 
+INT-04 	Evaluation framework 	AI / Agent Platform 	Not used yet (out of the pilot) 
+INT-05 	Identity / RBAC (SSO, entitlement groups) 	DDIT 	Not yet: demo users 
+INT-06 	User entry point 	Experience Layer 	Ankit's pilot UI for now 
+INT-07 	Existing agent documentation and configs, knowledge package 	Agent owners 	Instructions received and frozen; knowledge files still needed 
+INT-08 	Responsible AI, risk and compliance review 	RAI (Renee, Shashin) 	Pending 
+INT-09 	Future-state Formidable Strategy / LRR 2.0 process 	Business SME (Deb Scarano) 	Our flow follows the current strategy flow spec 
+ 
+2.6 Release gates (PRD section 8) 
+Gate 	Exit criteria 	Where we are 
+G1 Baseline ready 	QV-01 and QV-02 complete; quality criteria agreed with the SME 	Instructions frozen; knowledge files and golden sets missing 
+G2 Built and evaluated 	Running in test; PLAT Must needs met; no regression on the golden set; security and RAI tests pass 	Running in dev; evals and test environment not yet 
+G3 User validated 	QV-03 with target personas; product metrics instrumented; no open Sev 1 or 2 defects 	Not started 
+G4 Live 	Support in place; users informed; Copilot version retired 	Not started 
+ 
+3. Architecture 
+Browser (Ankit's pilot UI) 
+   |  his live.js + our pilot.js overlay 
+   v 
+wf1 adapter  (FastAPI, port 8090)   backend/src/backend/wf1_adapter/ 
+   |  maps his API to ours 
+   v 
+Workflow API (FastAPI, port 8000)   backend/src/backend/ 
+   |-- S3  (bucket psd-agents, SSE-KMS):  spaces, files, releases, decisions, draft and review bodies 
+   |-- DynamoDB (psd-engine-dev-state):   agent jobs, run locks, draft summaries, reviews 
+   v 
+Agents: three AgentCore runtimes (or local processes on 8081-8083 in local mode) 
+   |-- Bedrock: Claude Sonnet 5.5 through the application inference profile psd-dev-claude-sonnet-5.5 
+   |-- Document extraction: stub now; the DRA 66 gateway later 
+3.1 Repository layout 
+Module 	What it holds 
+agent/ 	uv project, package agent: the three agents (behavior_gap/, five_whys/, red_team/), each with app.py (AgentCore entrypoint), agent.py, prompts/system.md, schemas.py and post-checks; tools/ (document parsing, citation check, bias taxonomy, Reference Library, extraction client and stub); runtime.py (Strands agent, JSON and streamed I/O); memory.py (session memory); testing/ (fakes shared with the backend tests) 
+backend/ 	uv project, package backend: the Workflow API (app.py, config.py, invoke.py, store.py, ingest.py), the strategy flow (flow/: definitions, service, records, routes, status, agent_state.py) and wf1_adapter/ (app.py, mapping.py, static/pilot.js and pilot.css) 
+frontend/vendor/wf1_ui/ 	Ankit's frontend, vendored and never edited (live.js, index.html) 
+cdk/ 	Empty stacks until the deployment standard is decided (spec Q7); Irfan owns them. Never deploy from it until then 
+scripts/ 	run_app.sh (launch local or runtime), create_agent_runtimes.sh, wsl_build_agent_images.sh, test.sh 
+tests/e2e/ 	End-to-end checks that need the app running (section 10) 
+specs/, docs/ 	Spec, strategy flow spec, plan, design notes (section 13) 
+ 
+ 
+ 
+3A. Ankit's UI and its contract 
+The users work in Ankit's frontend (his repository psd_engine_wf1, branch psd_ankit_frontend, vendored unchanged in frontend/vendor/wf1_ui/). It was written against his own API. Rather than change his code, the wf1 adapter implements his API on top of ours, and a small overlay script adapts his pages. The full contract is docs/wf1-api-contract.md; the field-by-field mapping is docs/wf1-frontend-adapter.md. 
+browser: his index.html + live.js, with our pilot.js and pilot.css injected 
+   |  /api/*  (his contract; relative URLs) 
+   v 
+wf1_adapter (port 8090): app.py routes, mapping.py shapes 
+   |  /api/spaces/{space_id}/*  (our contract, flow/routes.py) 
+   v 
+Workflow API (port 8000) 
+His endpoints, as the adapter serves them 
+His call 	What it does on our side 
+GET /api/state 	One read of the space: steps, gates, runs (latest Behavior Gap and 5 Whys drafts with their Red Team review), sources, decisions; mapped to his state shape. Polled by his page; it also claims any missing Red Team review 
+PUT /api/blocks/text:sog, POST /api/blocks/sog/release 	Saves and releases the Sources of growth text 
+POST /api/library, GET /api/library 	Uploads a file to the space with its tags (SoG material, or PMR with evidence type and study) 
+POST /api/agents/{agent}/sessions, GET .../sessions 	A conversation for Behavior Gap or 5 Whys (a local id until its first turn) 
+POST /api/sessions/{sid}/turns 	A message: the first one starts the step's run, later ones are follow-up turns that redraft. Inputs map to our evidence, gap, why question, customer segment, team hypotheses. Waits up to 280 s 
+POST/DELETE /api/sessions/{sid}/attachments 	A file attached in the conversation: stored as a space file, pending for the next turn 
+GET /api/turns/{token}/progress 	Live progress: with stream I/O, the agent's stages as steps 
+POST /api/gates/{gate_id}/decision 	The gates: approve (with the wording chosen per gap) or request changes; the branch and bias choice 
+POST /api/steps/{step}/run, GET /api/runs/{run_id} 	A step run from the page; one draft with its review 
+POST /api/reset 	Start over: a new space for the brand (Strategy owner only) 
+/api/wf1/* 	Ours, for pilot.js only: spaces (list, create, open), runs list, release the tree, re-check, samples, file text, tags 
+ 
+Rules of the contract 
+•	Never edit his files. A change to how his page looks or behaves goes in pilot.js/pilot.css and gets a row in docs/wf1-frontend-changes.md (changes 1 to 52 and D1 to D9 so far). 
+•	If his page needs data our backend has, map it in mapping.py, with a test in tests/unit/test_wf1_adapter.py. If our backend does not have it, it is a spec change first. 
+•	pilot.js finds his controls by data-act, data-go and class names. Taking a newer version of his UI: copy the files, update frontend/vendor/wf1_ui/SOURCE.md, then run the unit tests and tests/e2e/pilot_check.py on a test prefix. 
+•	Screens and actions with no backend are greyed out with "Not connected in this pilot". Anything greyed out that is still called answers 409. 
+What pilot.js adds to his pages (main ones) 
+•	Greys out what the pilot has no backend for: other agents, later steps, Ask Nova, rating and sharing. 
+•	The gap wording panel at the Behavior gaps gate (nothing pre-selected), the 5 Whys tree view, Release the tree, the run lists and Red Team highlights, the status panel and run clock, Start over and the space menu. 
+•	The agent conversation (on again since change 50): locked with the reason for anyone who can't run the agent; the "Context for 5 Whys" fields (customer segment, team hypotheses); warnings from failed checks and rule violations in "Engine checks". 
+•	Sample files and text while document extraction is stubbed. 
+4. The strategy flow 
+A space is one brand's strategy. Every member sees its state; each step has one owner who acts on it. 
+Step 	Kind 	Owner 	Agent 	Gate / release 
+Sources of growth 	Written by a person 	Strategy owner 	- 	Released by its owner 
+Behavior gaps 	Agent 	Insights lead 	Behavior Gap 	Gate: the Insights lead approves (choosing the wording per gap) or requests changes 
+5 Whys 	Agent 	Insights lead 	5 Whys 	No gate: the Insights lead releases the tree 
+Branch and bias 	Choice 	Strategy owner 	- 	Gate: the Strategy owner picks one branch and one approved bias 
+ 
+•	Each step waits for the one before it to be released. Releasing an earlier step again marks later ones stale. 
+•	Every agent draft gets a Red Team review in the background. It never blocks the gate. 
+•	Step state is derived from releases, drafts and decisions, never stored (spec D14). 
+•	Roles in the pilot are demo users (demo-ipst, demo-insights, demo-functional), assigned by the server. 
+5. How an agent run flows 
+The API answers a run request at once (202, with the job) and runs the agent in the background. The pilot UI polls progress. 
+# 	What happens 	Where 
+1 	Pre-flight: the step is live, the caller owns it, inputs are complete (evidence ticked, a released gap for 5 Whys) 	flow/service.py start(), preflight() 
+2 	W1: one DynamoDB transaction writes the job (running) and the step's lock. A second start of the same step gets 409 	flow/agent_state.py start() 
+3 	The invocation is built (released SoG, files, knowledge refs, previous draft for a follow-up) and sent to the agent 	invoke.py (local HTTP or InvokeAgentRuntime) 
+4 	With stream I/O, each stage the agent reports (reading, drafting, checking) becomes the job's phase, live 	Flow._on_event, invoke.arriving_lines() 
+5 	The agent drafts with structured output, runs its post-checks in code, redrafts once if a check fails 	agent/<agent>/agent.py, postchecks.py 
+6 	W2: the draft body is written once to S3, then one transaction writes its summary, ends the job and releases the lock. A refusal or error is W3 	Flow.run_agent() 
+7 	W5/W6: Red Team is claimed, runs, and its review is written (body to S3, status in DynamoDB) 	Flow.review() 
+8 	A run past its 15-minute deadline is timed out on the next read or start (W4); its AgentCore session is stopped 	AgentState.load(), expire() 
+ 
+6. Data and state 
+6.1 S3: records and bodies (bucket psd-agents, every write SSE-KMS) 
+<prefix>/spaces/<space_id>/space.json 
+                         /files/<file_id>/...           uploads and their parsed text 
+                         /blocks/, releases/, rechecks/, decisions/   write-once, append-only 
+                         /sessions/<session_id>/...     conversations and turns (owner only) 
+                         /revisions/<id>/revision.json  draft bodies (write-once) 
+                         /reviews/<id>.json             finished Red Team reviews (write-once) 
+<prefix>/reference/<slot>/<version>/...                 the Reference Library (knowledge files) 
+The prefix separates test data from real data: psd-engine is real (the SME's library and runs); every test uses psd-engine/test/... Never test against the real prefix. 
+6.2 DynamoDB: the agent state table 
+Built to the FDE-approved design in docs/design/agent-state-table.md. Table psd-engine-dev-state, keys pk/sk, index OpenJobs. 
+Key 	Item 	Meaning 
+pk = SPACE#<space>#AGENT#<agent> 	- 	One partition per agent, so IAM can later limit each agent to its own 
+sk = JOB#<job_id> 	A run 	running, succeeded, failed or refused; phase, starter's role, deadline 
+sk = ACTIVE#<scope> 	The lock 	Exists only while a run goes (gaps, whys, review:<step>): the space's running work 
+sk = REV#<revision_id> 	A draft summary 	S3 key, sha256, model, item count. Never updated 
+sk = REVIEW#<revision_id> 	A Red Team review 	running, then done or failed, with readiness and flag count 
+ 
+Every write is conditional; every state change is one transaction. The legacy /api/runs path still keeps its own records in S3. 
+7. The agents 
+•	Prompts: agent/src/agent/<agent>/prompts/system.md. Part 1 is the SME's instructions verbatim, generated from the uploaded instructions file, never edited by hand; a unit test checks its sha256. Part 2 adapts them to structured output and changes no rule. Red Team's Part 1 is FDE-drafted and not yet SME-signed. 
+•	Guardrails in code: Behavior Gap: causal-language and structure checks, every source resolves to an uploaded file. 5 Whys: approved taxonomy only, quotes verified at their locators, unverified levels lowered to L, the FW-9 refusal checked before the model is called. One redraft when a check fails. A tool allowlist per agent. 
+•	Contracts: Pydantic schemas in each agent's schemas.py, exported to contracts/ (uv run --project agent python -m agent.scripts.export_schemas; a test fails while it is stale). 
+•	Model: Claude Sonnet 5.5 on Bedrock through the PSD inference profile; Strands calls it with ConverseStream. 
+•	Runtime: BedrockAgentCoreApp; /invocations and /ping on 8080; arm64 images, one per agent, in one ECR repository. 
+•	I/O: json (one request, one response) or stream (server-sent stage events, then the result). The pilot runs stream. 
+•	Memory: PSD_MEMORY=off (default), s3 or agentcore. Behavior Gap and 5 Whys only; Red Team stays stateless (RT-3). 
+8. API surface (Workflow API, /api) 
+Area 	Endpoints 
+Health and identity 	GET /api/health, /api/me, /api/demo-users 
+Spaces and state 	GET/POST /api/spaces; GET /api/spaces/{id}/state (steps, tasks, running work); GET .../decisions 
+Evidence 	GET/POST /api/spaces/{id}/files; POST .../files/samples/{sample_id}; GET .../files/{file_id}/parsed 
+Human steps 	PUT .../steps/{key}/text; POST .../steps/{key}/release; POST .../steps/{key}/recheck 
+Agent steps 	POST .../steps/{key}/preflight; POST .../steps/{key}/run (202); POST .../sessions/{sid}/turns (202, a follow-up) 
+Progress and results 	GET .../jobs/{job_id}/progress; GET .../drafts/{revision_id}; GET .../steps/{key}/runs; GET .../sessions/{sid} 
+Gates 	POST .../steps/{key}/decision (approve, request_changes, select) 
+Reference Library 	GET /api/reference; POST /api/reference/{slot} 
+Legacy runs 	/api/runs/...: the original single-run API, kept for its end-to-end check 
+ 
+Every call names the user in the X-Demo-User header (the demo identity). The adapter on port 8090 exposes Ankit's API shape and maps it to these; docs/wf1-frontend-adapter.md has the mapping. 
+9. Configuration 
+Variable 	Values 	What it does 
+PSD_WORKFLOW 	local | runtime 	Where the agents run: local processes (8081-8083) or the AgentCore runtimes 
+BG_/FW_/RT_RUNTIME_ARN 	ARNs 	The three runtimes (run_app.sh finds them by name) 
+PSD_AGENT_IO 	json | stream 	Agent I/O; stream gives live stages 
+PSD_PREFIX 	psd-engine/test/... 	Where records live in the bucket; tests use a test prefix 
+PSD_BUCKET 	psd-agents 	The S3 bucket 
+PSD_ENV / PSD_DDB_TABLE 	dev 	The agent state table: psd-engine-<env>-state, or the given name 
+PSD_EXTRACTION_MODE 	stub | gateway 	Document extraction; gateway once cross-account access exists 
+PSD_MEMORY 	off | s3 | agentcore 	Session memory, on the agent processes or runtimes 
+ 
+10. Running and testing 
+# install each module 
+cd agent && uv sync;  cd backend && uv sync 
+ 
+# the app, with the agents on AgentCore (or: local) 
+scripts/run_app.sh runtime      # then open the pilot UI on port 8090 
+scripts/run_app.sh status | stop 
+ 
+# unit tests (backend uses moto for DynamoDB) 
+scripts/test.sh agent backend 
+ 
+# end-to-end, against a test prefix 
+uv run --project backend python tests/e2e/switch_check.py   # local/runtime x json/stream 
+uv run --project backend python tests/e2e/flow_check.py     # the whole strategy flow on AgentCore 
+uv run --project backend python tests/e2e/pilot_check.py --base http://127.0.0.1:8000 --pilot http://127.0.0.1:8090 
+•	In SageMaker Studio, open ports through the Code Editor proxy: https://<space-host>.studio.us-east-1.sagemaker.aws/codeeditor/default/ports/8090/ 
+•	curl to localhost needs --noproxy '*'. 
+•	pilot_check opens its own space, which moves everyone in the pilot UI to it; run it when nobody is testing by hand. 
+11. AWS resources (account 301556368138, us-east-1) 
+Resource 	Name 
+AgentCore runtimes (VPC mode) 	psd_behavior_gap, psd_five_whys, psd_red_team (endpoints DEFAULT and live) 
+ECR repository 	f1ai/applications/pwsa0002310 (images tagged <agent>-<git sha>) 
+S3 bucket 	psd-agents (SSE-KMS required by the bucket policy) 
+DynamoDB table 	psd-engine-dev-state (index OpenJobs) 
+Model 	Application inference profile psd-dev-claude-sonnet-5.5 
+Execution role 	The SageMaker Studio role of PWSA0002310 (also used by the runtimes) 
+ 
+•	Images are built in WSL with Docker (scripts/wsl_build_agent_images.sh), because Studio has no Docker; runtimes are created or updated with scripts/create_agent_runtimes.sh. 
+•	An organisation policy denies public AgentCore runtimes; ours run in VPC mode. 
+12. Ways of working 
+•	Branches: Git Flow. feature/<INITIALS>-<TICKET> from develop, a pull request back to develop; develop, validate and master for the environments. 
+•	Open feature branches, merged in order: feature/BABUSUB-stream-io-session-memory, feature/BABUSUB-agentcore-runtime-e2e, feature/BABUSUB-dynamo-async-state, feature/BABUSUB-pilot-chat-live-stages (stacked). 
+•	Changes to Ankit's pages: never in his files; only in pilot.js/pilot.css, each recorded in docs/wf1-frontend-changes.md. 
+•	Rules: ask before anything marked [OPEN] in the spec; never reword BG or FW rules without SME sign-off; keep everything inside the repository. 
+Open items 
+Item 	Needs 
+Next image build: session memory on, runtime timeouts, optional reply streaming 	A WSL image build and runtime update 
+Conversation uploads private until shared (strategy flow spec section 9) 	A product decision 
+Follow-up turns reuse the last evidence vs ticking each turn (section 7.3) 	A product decision 
+Knowledge files for the Reference Library (QV-01) 	The SME / agent owners 
+Real document extraction 	Cross-account access to the extraction gateway 
+Agents writing their own results to DynamoDB (task 62) 	Agent roles with scoped DynamoDB access 
+ 
+12A. Next steps 
+Who does what next 
+Work 	Sumanth (AI) 	Umesh (backend) 	UI/UX 	Irfan (DevOps) 	Imthiyas (AI) 
+Agents: prompts, skills packaging, post-checks, Red Team, model settings 	Owner 	 	 	 	Same agent pattern for Human Insights 
+Image and runtime batch: session memory, timeouts, reply streaming 	Owner 	Multi-turn memory test 	Streamed reply in the chat 	Moves the image build into CI 	 
+Knowledge files and Bedrock Guardrails (QV-01, PLAT-06) 	Owner 	Reference Library loading 	 	 	 
+Future multi-agent (LangGraph) design 	Owner 	State stays in the API and DynamoDB 	 	 	Human Insights as a node 
+Run state: sweeper; agents writing their own results (task 62) 	Agent side of task 62 	Owner, with IAM scoping 	 	Scheduled job for the sweeper; agent IAM roles 	 
+Conversation rules: private uploads, follow-up evidence 	Decide with product 	Owner (API and adapter) 	Upload and sharing UX 	 	 
+"Who started it" running view 	 	Adapter mapping 	Owner (how it looks) 	 	 
+Pilot UI polish: locks, warnings, Context for 5 Whys, the drop fix 	 	Adapter fields 	Owner (pilot.js, pilot.css) 	 	 
+Moving our overlays into Ankit's UI 	 	 	Owner, with Ankit 	 	 
+Real document extraction 	Agent side (parsed text) 	Owner (the gateway switch) 	 	Cross-account access, with the platform team 	 
+SSO and roles 	 	Owner (with DDIT) 	Login and roles UX 	Identity configuration in the stacks 	 
+CI/CD: tests, image builds, runtime deploys from the pipeline 	Image and runtime requirements 	API and adapter deploy 	 	Owner 	Human Insights image and runtime 
+CDK stacks and dev, test, prod environments (spec Q7) 	Runtime settings 	Table, bucket, API settings 	 	Owner 	Human Insights runtime settings 
+Human Insights agent: build, contract, runtime 	5 Whys output contract (the handoff); the AgentCore pattern 	Its step in the flow and the adapter, when it joins the pilot 	Its screen (d3) in Ankit's UI, when it joins 	Its image and runtime in CI 	Owner 
+ 
+Where the lanes meet: Sumanth and Umesh at the agent contracts (contracts/) and the agents' JSON output the API stores; Umesh and UI/UX at the adapter (mapping.py) and docs/wf1-api-contract.md, with every UI change recorded in docs/wf1-frontend-changes.md. 
+Umesh: starting point or tasks to explore 
+In rough priority order. Items 1 to 4 need no agent image build; 5 waits for the next one, which Sumanth runs. 
+# 	Task 	Why 	Notes 
+1 	Run the app and the checks yourself 	The fastest way into the code 	scripts/run_app.sh runtime; scripts/test.sh agent backend; tests/e2e/flow_check.py. Read sections 4 and 5 alongside 
+2 	"Who started it" in the pilot's running view 	Every member should see what is running and for which role (DynamoDB design section 2.2) 	Our /state already returns a running list with the starter's role; map it in mapping.py and show it with pilot.js 
+3 	A sweeper for overdue runs 	A run past its deadline in an idle space is only timed out when someone reads the space 	Query the OpenJobs index for gsi1sk < now and run AgentState.expire(); a scheduled job or a small loop in the API 
+4 	Block file drops onto a locked composer 	The lock disables the attach button, but his drop handler still uploads 	pilot.js: a capture drop listener that checks data-wf1-lock 
+5 	The next image build 	Session memory on the runtimes (PLAT-10), runtime idle and lifetime timeouts above the 15-minute deadline, optionally the agent's reply streamed into the chat 	Sumanth builds it (WSL today; in CI once Irfan's pipeline has it), then scripts/create_agent_runtimes.sh; Umesh runs the multi-turn memory test 
+6 	Private conversation uploads, and evidence on follow-ups 	Strategy flow spec sections 9 and 7.3 	Waiting on a product decision; then backend and adapter work 
+7 	Agents write their own results (task 62) 	Moves W2, W3 and W6 from the API to the agents; IAM can then scope each agent to its partition 	Needs agent roles with dynamodb:LeadingKeys; verify the mid-string wildcard in dev first 
+8 	Real document extraction and knowledge files 	QV-01, and real text instead of the stub 	Switch PSD_EXTRACTION_MODE=gateway once cross-account access exists; load the SME's files into the Reference Library 
+ 
+What we may ask Ankit or develop 
+Several pilot.js overlays exist only because his UI lacked a place for them. They would be simpler and sturdier in his code: 
+•	A per-gap wording choice at the Behavior gaps gate (our panel, change 3), and a Release the tree action on 04 (change 35). 
+•	Locking the composer by role and step state, with the reason (change 51), and a warning state in his "Thinking" steps (change 52). 
+•	Fields for the 5 Whys customer segment and team hypotheses (change 51), and an "Engine checks" panel on 03 (change 52). 
+•	A stable list of data-act names and class names that pilot.js can rely on, or a short notice when they change. 
+13. Where to read more 
+Document 	For 
+specs/spec.md 	Contracts, business rules, acceptance criteria, decisions (D-x), open questions (Q-x) 
+specs/strategy-flow-spec.md 	The product flow, roles, gates, section 10 rules 
+specs/plan.md 	How it is built 
+docs/design/agent-state-table.md 	The DynamoDB design and where the pilot differs from it 
+docs/wf1-api-contract.md 	The contract between Ankit's UI and our backend: every call, shape and rule 
+docs/wf1-frontend-adapter.md 	How Ankit's API maps to ours, field by field 
+docs/wf1-frontend-changes.md 	Every change to his pages (changes 1 to 52, D1 to D9) 
+docs/project-structure.md 	The module layout 
+CLAUDE.md, LOCAL.md 	Commands, rules and local setup 
+ 
+
