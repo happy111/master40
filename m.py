@@ -64,3 +64,82 @@ Open items
 - Confirm the orchestrator’s scope and routing for non-continuous steps.
 - Clarify screenshot requirements for feedback.
 - Complete AOP onboarding, LangSmith access and the application security review.
+
+
+
+
+
+
+****************************
+
+  
+
+Hi frontend team,
+
+Please find the latest Turn API request and response contract below:
+
+Create a Session
+
+POST /api/spaces/{space_id}/steps/{key}/sessions
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "evidence_ids": ["file-1", "file-2"]
+}
+
+Response
+
+{
+  "session_id": "session-1",
+  "step": "gaps",
+  "agent": "behavior_gap"
+}
+
+Send a Turn
+
+POST /api/spaces/{space_id}/sessions/{session_id}/turns
+Authorization: Bearer <token>
+Content-Type: application/json
+Accept: text/event-stream
+
+{
+  "kind": "revise",
+  "message": "Tighten gap 2",
+  "evidence_ids": ["file-1", "file-2"]
+}
+
+Streaming Response
+
+event: turn.accepted
+data: {"session_id":"session-1","turn_id":"turn-1","job_id":"job-1","agent":"behavior_gap"}
+
+event: status
+data: {"seq":1,"type":"status","data":{"text":"Reading sources"}}
+
+event: turn.done
+data: {"seq":2,"type":"turn.done","data":{"state":"succeeded"}}
+
+GET /api/spaces/{space_id}/jobs/{job_id}/progress?agent=behavior_gap
+Authorization: Bearer <token>
+
+{
+  "turn_id": "turn-1",
+  "state": "running",
+  "phase": "Starting",
+  "done": false,
+  "message": null,
+  "revision_id": null
+}
+
+
+
+
+
+
+
+
+
+
+
+  
